@@ -1,6 +1,9 @@
 import datetime
 import asyncio
+import logging
 from aiogram import Router, F
+
+logger = logging.getLogger(__name__)
 from aiogram.filters import Command, CommandObject
 from aiogram.types import Message, CallbackQuery, BufferedInputFile, InlineKeyboardMarkup, InlineKeyboardButton, ReplyKeyboardMarkup, KeyboardButton
 from aiogram.fsm.context import FSMContext
@@ -2348,8 +2351,10 @@ async def auto_remind_day_before(bot, db, admin_ids: list):
     """Авторассылка за день до игры — в 10:00 всем подписчикам."""
     import datetime
     tomorrow = (datetime.date.today() + datetime.timedelta(days=1)).strftime("%Y-%m-%d")
+    logger.info("auto_remind_day_before: checking events for %s", tomorrow)
     events = db.get_events_by_date_tomorrow(tomorrow)
     if not events:
+        logger.info("auto_remind_day_before: no open events for %s, skipping", tomorrow)
         return
 
     subscribers = db.get_subscribers()
@@ -2388,6 +2393,8 @@ async def auto_remind_day_before(bot, db, admin_ids: list):
             except Exception:
                 pass
 
+        logger.info("auto_remind_day_before: sent to %d/%d subscribers for event %s",
+                    sent, len(subscribers), event["title"])
         db.save_broadcast(
             event["id"], text, sent,
             broadcast_type="auto",
@@ -2409,8 +2416,10 @@ async def auto_remind_day_of(bot, db, admin_ids: list):
     """Авторассылка в день игры — в 10:00 зарегистрированным командам."""
     import datetime
     today = datetime.date.today().strftime("%Y-%m-%d")
+    logger.info("auto_remind_day_of: checking events for %s", today)
     events = db.get_events_by_date(today)
     if not events:
+        logger.info("auto_remind_day_of: no open events for %s, skipping", today)
         return
 
     for event in events:
@@ -2461,6 +2470,8 @@ async def auto_remind_day_of(bot, db, admin_ids: list):
             f"⏰ {event['event_time']}\n\n"
             f"Ждём вас! 💃"
         )
+        logger.info("auto_remind_day_of: sent to %d/%d teams for event %s",
+                    sent, len(registrations), event["title"])
         db.save_broadcast(
             event["id"], sample_text, sent,
             broadcast_type="auto",

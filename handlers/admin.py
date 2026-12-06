@@ -1,6 +1,9 @@
 import datetime
 import asyncio
+import logging
 from aiogram import Router, F
+
+logger = logging.getLogger(__name__)
 from aiogram.filters import Command, CommandObject
 from aiogram.types import Message, CallbackQuery, BufferedInputFile, InlineKeyboardMarkup, InlineKeyboardButton, ReplyKeyboardMarkup, KeyboardButton
 from aiogram.fsm.context import FSMContext
@@ -320,6 +323,101 @@ async def back_to_events_admin(callback: CallbackQuery, state: FSMContext, db, a
     await state.clear()
     await callback.message.answer("Возврат в список игр.", reply_markup=admin_menu())
     await callback.answer()
+
+
+@router.callback_query(F.data == "broadcast_gameday_confirm")
+async def broadcast_gameday_confirm_choose(callback: CallbackQuery, state: FSMContext, db, admin_ids: list[int]):
+    """Шаг 1: выбор игры для рассылки-подтверждения капитанам."""
+    if not is_admin(callback.from_user.id, admin_ids):
+        await callback.answer()
+        return
+    events = db.get_open_events()
+    if not events:
+        await callback.message.answer("Нет активных игр.")
+        await state.clear()
+        await callback.answer()
+        return
+    await callback.message.answer(
+        "Выберите игру для рассылки подтверждения участникам:",
+        reply_markup=events_list_kb(events, "send_gamedy_blast")
+    )
+    await callback.answer()
+
+
+@router.callback_query(F.data.startswith("send_gamedy_blast_"))
+async def send_gameday_blast_manual(callback: CallbackQuery, db, admin_ids: list[int], bot):
+    """Ручная рассылка зарегистрированным командам — подтверждение участников."""
+    if not is_admin(callback.from_user.id, admin_ids):
+        await callback.answer("Нет доступа.", show_alert=True)
+        return
+    event_id = int(callback.data.split("_")[-1])
+    event = db.get_event_by_id(event_id)
+    if not event:
+        await callback.answer("Игра не найдена.", show_alert=True)
+        return
+
+    registrations = db.get_registrations_for_event(event_id)
+    if not registrations:
+        await callback.answer("Нет зарегистрированных команд.", show_alert=True)
+        return
+
+    location_line = event["location"]
+    if event["location_url"]:
+        location_line += f"\n🗺 {event['location_url']}"
+
+    _tpl = read_template(
+        "game_day_reminder",
+        fallback=(
+            "❤️ Добрый день!\n\n"
+            "Напоминаем - сегодня вечером <b>{title}</b>!\n\n"
+            "Вы зарегистрировали <b>{size}</b> игроков. "
+            "Пожалуйста, уточните у команды точное количество участников.\n\n"
+            "📍 {location}\n"
+            "⏰ {time}\n\n"
+            "Ждём вас! 💃"
+        )
+    )
+    sent = 0
+    for reg in registrations:
+        text = _tpl.format(
+            title=event["title"],
+            size=reg["team_size"],
+            location=location_line,
+            time=event["event_time"],
+        )
+        try:
+            await bot.send_message(
+                reg["telegram_id"],
+                text,
+                reply_markup=_game_day_confirm_kb(reg["id"])
+            )
+            sent += 1
+        except Exception:
+            pass
+
+    logger.info("send_gameday_blast_manual: sent to %d/%d teams for event %s",
+                sent, len(registrations), event["title"])
+    db.save_broadcast(
+        event_id,
+        f"[Ручная рассылка] {event['title']}",
+        sent,
+        broadcast_type="manual",
+        recipients_info="Зарегистрированные команды (ручная)"
+    )
+    await callback.answer(f"✅ Отправлено {sent} из {len(registrations)} команд", show_alert=True)
+    for admin_id in admin_ids:
+        if admin_id == callback.from_user.id:
+            continue
+        try:
+            await bot.send_message(
+                admin_id,
+                f"📣 <b>Ручная рассылка «день игры»</b> отправлена!\n"
+                f"Игра: {event['title']}\n"
+                f"Инициатор: {callback.from_user.id}\n"
+                f"Получили: {sent} из {len(registrations)} команд"
+            )
+        except Exception:
+            pass
 
 
 @router.callback_query(F.data.startswith("edit_field_"), AdminEditEventState.choose_field)
@@ -2348,8 +2446,10 @@ async def auto_remind_day_before(bot, db, admin_ids: list):
     """Авторассылка за день до игры — в 10:00 всем подписчикам."""
     import datetime
     tomorrow = (datetime.date.today() + datetime.timedelta(days=1)).strftime("%Y-%m-%d")
+    logger.info("auto_remind_day_before: checking events for %s", tomorrow)
     events = db.get_events_by_date_tomorrow(tomorrow)
     if not events:
+        logger.info("auto_remind_day_before: no open events for %s, skipping", tomorrow)
         return
 
     subscribers = db.get_subscribers()
@@ -2388,6 +2488,8 @@ async def auto_remind_day_before(bot, db, admin_ids: list):
             except Exception:
                 pass
 
+        logger.info("auto_remind_day_before: sent to %d/%d subscribers for event %s",
+                    sent, len(subscribers), event["title"])
         db.save_broadcast(
             event["id"], text, sent,
             broadcast_type="auto",
@@ -2409,8 +2511,10 @@ async def auto_remind_day_of(bot, db, admin_ids: list):
     """Авторассылка в день игры — в 10:00 зарегистрированным командам."""
     import datetime
     today = datetime.date.today().strftime("%Y-%m-%d")
+    logger.info("auto_remind_day_of: checking events for %s", today)
     events = db.get_events_by_date(today)
     if not events:
+        logger.info("auto_remind_day_of: no open events for %s, skipping", today)
         return
 
     for event in events:
@@ -2461,6 +2565,8 @@ async def auto_remind_day_of(bot, db, admin_ids: list):
             f"⏰ {event['event_time']}\n\n"
             f"Ждём вас! 💃"
         )
+        logger.info("auto_remind_day_of: sent to %d/%d teams for event %s",
+                    sent, len(registrations), event["title"])
         db.save_broadcast(
             event["id"], sample_text, sent,
             broadcast_type="auto",

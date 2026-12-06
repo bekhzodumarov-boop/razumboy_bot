@@ -1,6 +1,7 @@
 import asyncio
 import logging
 import os
+from aiohttp import web
 from analytics import Analytics
 from analytics_middleware import FunnelMiddleware
 from aiogram import Bot, Dispatcher
@@ -41,6 +42,18 @@ def create_dispatcher(db, bot, admin_ids, analytics=None):
     return dp
 
 
+async def _health_server():
+    """Minimal HTTP server for Railway healthcheck (PORT env var)."""
+    port = int(os.getenv("PORT", "8080"))
+    app = web.Application()
+    app.router.add_get("/", lambda r: web.Response(text="ok"))
+    app.router.add_get("/health", lambda r: web.Response(text="ok"))
+    runner = web.AppRunner(app)
+    await runner.setup()
+    await web.TCPSite(runner, "0.0.0.0", port).start()
+    logger.info("Health server listening on port %d", port)
+
+
 async def main():
     from config import load_config
 
@@ -62,6 +75,8 @@ async def main():
 
     scheduler = start_scheduler(bot, db, config.admin_ids, config.channel_id,
                                 enabled=enable_scheduler)
+    if os.getenv("PORT"):
+        await _health_server()
     try:
         print("Бот Разумбой запущен...")
         for admin_id in config.admin_ids:

@@ -75,8 +75,7 @@ async def main():
 
     scheduler = start_scheduler(bot, db, config.admin_ids, config.channel_id,
                                 enabled=enable_scheduler)
-    if os.getenv("PORT"):
-        await _health_server()
+    await _health_server()
     try:
         print("Бот Разумбой запущен...")
         for admin_id in config.admin_ids:

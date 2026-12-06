@@ -282,8 +282,7 @@ async def list_events(message: Message, state: FSMContext, db, admin_ids: list[i
             f"Статус: {event['status']}"
         )
         edit_kb = InlineKeyboardMarkup(inline_keyboard=[
-            [InlineKeyboardButton(text="✏️ Редактировать", callback_data=f"edit_event_{event['id']}")],
-            [InlineKeyboardButton(text="📣 Рассылка командам", callback_data=f"send_gamedy_blast_{event['id']}")],
+            [InlineKeyboardButton(text="✏️ Редактировать", callback_data=f"edit_event_{event['id']}")]
         ])
         await message.answer(text, reply_markup=edit_kb)
 
@@ -326,9 +325,28 @@ async def back_to_events_admin(callback: CallbackQuery, state: FSMContext, db, a
     await callback.answer()
 
 
+@router.callback_query(F.data == "broadcast_gameday_confirm")
+async def broadcast_gameday_confirm_choose(callback: CallbackQuery, state: FSMContext, db, admin_ids: list[int]):
+    """Шаг 1: выбор игры для рассылки-подтверждения капитанам."""
+    if not is_admin(callback.from_user.id, admin_ids):
+        await callback.answer()
+        return
+    events = db.get_open_events()
+    if not events:
+        await callback.message.answer("Нет активных игр.")
+        await state.clear()
+        await callback.answer()
+        return
+    await callback.message.answer(
+        "Выберите игру для рассылки подтверждения участникам:",
+        reply_markup=events_list_kb(events, "send_gamedy_blast")
+    )
+    await callback.answer()
+
+
 @router.callback_query(F.data.startswith("send_gamedy_blast_"))
 async def send_gameday_blast_manual(callback: CallbackQuery, db, admin_ids: list[int], bot):
-    """Ручная рассылка зарегистрированным командам — кнопка в списке игр."""
+    """Ручная рассылка зарегистрированным командам — подтверждение участников."""
     if not is_admin(callback.from_user.id, admin_ids):
         await callback.answer("Нет доступа.", show_alert=True)
         return

@@ -46,6 +46,7 @@ def broadcast_type_kb():
             [InlineKeyboardButton(text="📅 Анонс активной игры", callback_data="broadcast_event")],
             [InlineKeyboardButton(text="⏰ Напоминание за день до игры", callback_data="broadcast_reminder")],
             [InlineKeyboardButton(text="📨 Напоминание в день игры", callback_data="broadcast_dayof")],
+            [InlineKeyboardButton(text="📣 Подтверждение участников", callback_data="broadcast_gameday_confirm")],
             [InlineKeyboardButton(text="✍️ Свой пост", callback_data="broadcast_custom")],
             [InlineKeyboardButton(text="📋 Из шаблона", callback_data="broadcast_from_template")],
             [InlineKeyboardButton(text="🔙 Отмена", callback_data="broadcast_cancel")],

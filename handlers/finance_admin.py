@@ -30,7 +30,7 @@ class AdminPrivate(BaseFilter):
     async def __call__(self, event, admin_ids):
         msg = getattr(event, 'message', None) or event
         allowed = event.from_user.id in admin_ids and getattr(getattr(msg, 'chat', None), 'type', None) == 'private'
-        if not allowed and hasattr(event, 'data'):
+        if not allowed and hasattr(event, 'data') and getattr(event, 'data', '').startswith('af:'):
             await event.answer('Доступно только администратору в личном чате', show_alert=True)
         return allowed
 

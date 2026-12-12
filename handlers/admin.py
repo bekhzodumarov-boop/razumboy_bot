@@ -3237,8 +3237,14 @@ async def blitz_catch_answer(message: Message, bot, db, admin_ids: list[int]):
     import datetime
     session = db.blitz_get_session()
     if not session or not session["active"]:
+        from keyboards.reply import main_menu
+        is_admin = message.from_user.id in admin_ids
+        await message.answer("Выберите действие:", reply_markup=main_menu(is_admin))
         return
     if session["end_time"] and datetime.datetime.now() > datetime.datetime.fromisoformat(session["end_time"]):
+        from keyboards.reply import main_menu
+        is_admin = message.from_user.id in admin_ids
+        await message.answer("Выберите действие:", reply_markup=main_menu(is_admin))
         return
 
     user_answer = message.text.strip().lower()

@@ -168,7 +168,8 @@ async def create_event_description(message: Message, state: FSMContext):
 async def create_event_date(message: Message, state: FSMContext):
     date_str = message.text.strip()
     try:
-        datetime.datetime.strptime(date_str, "%Y-%m-%d")
+        date_obj = datetime.datetime.strptime(date_str, "%Y-%m-%d")
+        date_str = date_obj.strftime("%Y-%m-%d")  # normalize to zero-padded YYYY-MM-DD
     except ValueError:
         await message.answer(
             "❌ Неверный формат даты.\n\n"
